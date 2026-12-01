@@ -63,6 +63,12 @@
     MCPLGen ERROR - The input file has an invalid stat:sum:initial_ray_count value (0), so the weights can not be normalised. Set normalise_by_initial_ray_count=false to use the weights as stored in the file.
     (simulation failed as expected)
 
+==> File with negative weights
+    MCPLWriter WARNING: The sum of the primary weights is negative (-10), so initial_geant4_weights is stored as "not available" (using the special value -1).
+    Output weights: [-2.0, -2.0, -2.0, -2.0, -2.0]
+    Output stat:sum:geant4_nevts = 5
+    Output stat:sum:initial_geant4_weights = <unavailable>
+
 ==> File with initial_ray_count, opt_irc
     MCPLGen: Dividing all weights by stat:sum:initial_ray_count = 1000 (disable with normalise_by_initial_ray_count=false)
     Output weights: [1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
