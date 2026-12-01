@@ -61,25 +61,18 @@ namespace G4MCPLWriter {
       if ( !nvertices && m_gen->reachedLimit() )
         return;//the generator ran out of events, so this event is aborted
       ++m_nevts;
+      //The weight of a primary particle is the product of the weights of its
+      //vertex and of the particle itself. Only the primary particles of the
+      //vertices are counted, not their pre-assigned daughters:
       for ( int i = 0; i < nvertices; ++i ) {
         const G4PrimaryVertex* vtx = evt->GetPrimaryVertex(i);
         for ( const G4PrimaryParticle* pp = vtx->GetPrimary(); pp; pp = pp->GetNext() )
-          m_sumweights += sumWeights( pp, vtx->GetWeight() );
+          m_sumweights += vtx->GetWeight() * pp->GetWeight();
       }
     }
     std::uint64_t nevts() const { return m_nevts; }
     double sumWeights() const { return m_sumweights; }
   private:
-    static double sumWeights( const G4PrimaryParticle* pp, double vtxweight )
-    {
-      //The weight of the track of a primary particle is the product of the
-      //weights of the vertex and the particle (also for pre-assigned
-      //daughters):
-      double w = vtxweight * pp->GetWeight();
-      for ( const G4PrimaryParticle* d = pp->GetDaughter(); d; d = d->GetNext() )
-        w += sumWeights( d, vtxweight );
-      return w;
-    }
     const G4Interfaces::ParticleGenBase* m_gen;
     std::uint64_t m_nevts = 0;
     double m_sumweights = 0.0;
