@@ -179,7 +179,18 @@ namespace G4MCPLWriter {
       if (m_evtstats) {
         mcpl_hdr_add_stat_sum(m_f,"geant4_nevts",(double)m_evtstats->nevts());
         //(in the same convention as the weights in the file):
-        mcpl_hdr_add_stat_sum(m_f,"initial_geant4_weights",m_evtstats->sumWeights()*m_weight_factor);
+        double sumweights = m_evtstats->sumWeights()*m_weight_factor;
+        //MCPL only accepts stat:sum values that are not negative, or -1 for "not
+        //available":
+        if ( !std::isfinite(sumweights) || sumweights < 0.0 ) {
+          printf("MCPLWriter WARNING: The sum of the primary weights is %s (%g), so"
+                 " initial_geant4_weights is stored as \"not available\" (using the"
+                 " special value -1).\n",
+                 ( std::isfinite(sumweights) ? "negative" : "not a finite number" ),
+                 sumweights);
+          sumweights = -1.0;
+        }
+        mcpl_hdr_add_stat_sum(m_f,"initial_geant4_weights",sumweights);
       }
       if (!m_irc_key.empty())
         mcpl_hdr_add_stat_sum(m_f,m_irc_key.c_str(),wholeJobValue(G4MCPL::inputInitialRayCount()));
