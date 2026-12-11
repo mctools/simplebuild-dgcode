@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+
+#Tests of G4GravityHelper: a neutron flying 10m horizontally in vacuum falls by
+#g*t^2/2 (t is the time of flight, about 24ms for 9.5Aa), in the direction and
+#with the strength given to enableNeutronGravity, with and without the default
+#step limit. Particles without mass (geantinos) are not affected. The default
+#step limit (10mm) is checked as well, also when G4NCrystal has replaced the
+#hadronic elastic process of neutrons.
+
+import os
+import subprocess
+import GriffDataRead
+
+def sim( title, kwargs = None, particle = None, expected_g = 0.0, expected_dir = ( 0.0, -1.0, 0.0 ), ncrystal = False,
+         steplim = None ):
+    print()
+    print( f'==> {title}' )
+    env = dict( os.environ )
+    if kwargs is not None:
+        env['GRAVITYTEST_KWARGS'] = kwargs
+    if particle is not None:
+        env['GRAVITYTEST_PARTICLE'] = particle
+    if ncrystal:
+        env['GRAVITYTEST_NCRYSTAL'] = '1'
+    r = subprocess.run( [ 'sb_g4gravitytests_gravitysim', '-n1' ], capture_output = True, text = True,
+                        check = False, env = env )
+    assert r.returncode == 0, 'simulation failed:\n' + r.stdout + r.stderr
+    dr = GriffDataRead.GriffDataReader( 'gravitytest.griff' )
+    assert dr.goToFirstEvent()
+    trk = next( iter( dr.primaryTracks ) )
+    first, last = trk.firstStep(), trk.lastStep()
+    end = ( last.postGlobalX(), last.postGlobalY(), last.postGlobalZ() )#mm
+    t = ( last.postTime() - first.preTime() ) * 1e-9#s
+    #the deviation from the straight line along z must be the free fall:
+    fall = 0.5 * expected_g * t * t * 1000.0#mm
+    expected = ( fall * expected_dir[0], fall * expected_dir[1] )
+    ok = abs( end[2] - 10000.0 ) < 1e-6 and all( abs( end[i] - expected[i] ) < 1e-3 for i in ( 0, 1 ) )
+    def fmt( v ):
+        return f'{v:.3f}'.replace( '-0.000', '0.000' )
+    print( f'    {trk.pdgName()} at z = {fmt(end[2])}mm: x = {fmt(end[0])}mm, y = {fmt(end[1])}mm' )
+    print( f'    Expected: x = {fmt(expected[0])}mm, y = {fmt(expected[1])}mm -> {"OK" if ok else "FAILED"}' )
+    assert ok
+    if steplim is not None:
+        longest = max( step.stepLength() for seg in trk.segments for step in seg.steps )#mm
+        ok = longest <= steplim * ( 1.0 + 1e-9 )
+        print( f'    Longest step at most {steplim:g}mm -> {"OK" if ok else "FAILED"}' )
+        assert ok
+
+g = 9.80665
+sim( 'No gravity' )
+sim( 'Gravity', 'dict()', expected_g = g, steplim = 10.0 )
+sim( 'Gravity without step limit', 'dict( steplim = 0 )', expected_g = g )
+sim( 'Gravity with g=19.6133m/s^2', 'dict( g = 19.6133 )', expected_g = 19.6133 )
+sim( 'Gravity along -x', 'dict( x_dir = -1.0, y_dir = 0.0 )', expected_g = g, expected_dir = ( -1.0, 0.0, 0.0 ) )
+sim( 'Gravity, geantino (no mass)', 'dict()', particle = 'geantino' )
+sim( 'Gravity with an NCrystal material (G4NCrystal replaces hadElastic)', 'dict()', expected_g = g, ncrystal = True,
+     steplim = 10.0 )

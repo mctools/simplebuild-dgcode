@@ -1,0 +1,37 @@
+
+==> No gravity
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = 0.000mm, y = 0.000mm
+    Expected: x = 0.000mm, y = 0.000mm -> OK
+
+==> Gravity
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = 0.000mm, y = -2.828mm
+    Expected: x = 0.000mm, y = -2.828mm -> OK
+    Longest step at most 10mm -> OK
+
+==> Gravity without step limit
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = 0.000mm, y = -2.828mm
+    Expected: x = 0.000mm, y = -2.828mm -> OK
+
+==> Gravity with g=19.6133m/s^2
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = 0.000mm, y = -5.655mm
+    Expected: x = 0.000mm, y = -5.655mm -> OK
+
+==> Gravity along -x
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = -2.828mm, y = 0.000mm
+    Expected: x = -2.828mm, y = 0.000mm -> OK
+
+==> Gravity, geantino (no mass)
+GriffDataReader opened file gravitytest.griff
+    geantino at z = 10000.000mm: x = 0.000mm, y = 0.000mm
+    Expected: x = 0.000mm, y = 0.000mm -> OK
+
+==> Gravity with an NCrystal material (G4NCrystal replaces hadElastic)
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = 0.000mm, y = -2.828mm
+    Expected: x = 0.000mm, y = -2.828mm -> OK
+    Longest step at most 10mm -> OK

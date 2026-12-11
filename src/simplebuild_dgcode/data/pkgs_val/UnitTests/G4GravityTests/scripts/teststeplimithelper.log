@@ -1,0 +1,15 @@
+==> Usage errors
+    addWorldLimit after install(): error "limits can not be added after install()" -> OK
+    addLimit after install(): error "limits can not be added after install()" -> OK
+    install() twice: error "install() was already called" -> OK
+    install() after the initialisation: error "must be called before the initialisation" -> OK
+    install() in a pre-init hook: error "must be called before the initialisation" -> OK
+    setWorldLimit(): error "setWorldLimit() was replaced by install()" -> OK
+    setLimit(): error "setLimit() was replaced by install()" -> OK
+    PL_Empty+TS: error "Can't use +TS/+OPTICAL with the PL_Empty physics list" -> OK
+
+==> A 5mm limit in the logical volume World (10m along z)
+    Longest neutron step at most 5mm -> OK
+
+==> Two helpers (the second via enableNeutronGravity): one G4StepLimiter process for neutrons
+    G4StepLimiter processes for neutrons: 1 -> OK

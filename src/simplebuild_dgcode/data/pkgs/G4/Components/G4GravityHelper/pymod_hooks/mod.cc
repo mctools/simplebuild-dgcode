@@ -10,6 +10,7 @@
 #include "G4MagIntegratorStepper.hh"
 #include "G4ChordFinder.hh"
 #include "G4PropagatorInField.hh"
+#include "G4Transportation.hh"
 
 class NeutronGravity{
 public:
@@ -24,6 +25,12 @@ public:
     m_x_dir=x;
     m_y_dir=y;
     m_z_dir=z;
+  }
+
+  void setStrength(double g)
+  {
+    //g in units of m/s^2
+    m_g=g;
   }
 
   void set()
@@ -78,6 +85,10 @@ public:
 
     fieldManager->SetChordFinder(chordFinder);
 
+    //Geant4 only lets a field act on neutral particles (like neutrons) when
+    //gravity is enabled in the transportation. This is a static setting of
+    //G4Transportation, which also applies to G4CoupledTransportation:
+    G4Transportation::EnableGravity(true);
   }
 private:
   double m_x_dir, m_y_dir, m_z_dir, m_g;
@@ -90,5 +101,6 @@ SBLDPY_MODULE( hooks )
   m.add_class<NeutronGravity>("NeutronGravity")
     .def_init<>()
     .def("setDir", &NeutronGravity::setDir, { "x", "y", "z" })
+    .def("setStrength", &NeutronGravity::setStrength, { "g" })
     .def("set", &NeutronGravity::set);
 }

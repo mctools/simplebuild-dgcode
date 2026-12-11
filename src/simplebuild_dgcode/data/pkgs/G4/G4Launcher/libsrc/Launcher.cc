@@ -8,6 +8,7 @@
 #include "G4Launcher/Launcher.hh"
 #include "G4Launcher/SingleParticleGun.hh"
 #include "G4PhysicsLists/PhysListMgr.hh"
+#include "G4PhysicsLists/PhysicsListEmpty.hh"
 #include "G4Interfaces/GeoConstructBase.hh"
 #include "G4Interfaces/ParticleGenBase.hh"
 #include "G4Interfaces/StepFilterBase.hh"
@@ -464,6 +465,10 @@ void G4Launcher::Launcher::Imp::preinit()
           error("Physics list name is not known");
         }
         if (extra_optical||extra_ts) {
+          //PL_Empty constructs registered physics (e.g. step limiters), but is
+          //meant to be without interactions:
+          if (dynamic_cast<PhysicsListEmpty*>(pl))
+            throw std::runtime_error("Can't use +TS/+OPTICAL with the PL_Empty physics list");
           G4VModularPhysicsList * plm = dynamic_cast<G4VModularPhysicsList*>(pl);
           if (!plm)
             throw std::runtime_error("Can't use +TS/+OPTICAL with non-modular physics list");
