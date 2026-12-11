@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+
+#Simulation used by testgravity: a single particle (a 9.5Aa neutron unless
+#otherwise specified), starting at the origin in the +z direction, in an empty
+#world of vacuum (+-10m), without physics. The gravity settings are given as
+#keyword arguments for enableNeutronGravity in GRAVITYTEST_KWARGS (no gravity if
+#not set), and the particle can be changed with GRAVITYTEST_PARTICLE.
+
+import os
+
+import G4StdGeometries.GeoEmptyWorld as Geo
+geo = Geo.create()
+geo.material = "Vacuum"
+geo.dimension_cm = 1000
+
+import G4StdGenerators.SimpleGen as Gen
+gen = Gen.create()
+gen.particleName = os.environ.get('GRAVITYTEST_PARTICLE','neutron')
+if gen.particleName == 'neutron':
+    gen.neutron_wavelength_aangstrom = 9.5
+else:
+    gen.fixed_energy_eV = 1.0e-3
+gen.fixed_xdir = 0.0
+gen.fixed_ydir = 0.0
+gen.fixed_zdir = 1.0
+
+import G4Launcher
+g4 = G4Launcher(geo,gen)
+g4.setPhysicsList("PL_Empty")
+
+if 'GRAVITYTEST_KWARGS' in os.environ:
+    import G4GravityHelper.NeutronGravity as ng
+    ng.enableNeutronGravity( g4, **eval( os.environ['GRAVITYTEST_KWARGS'] ) )
+
+g4.setOutput("gravitytest","FULL")
+g4.go()

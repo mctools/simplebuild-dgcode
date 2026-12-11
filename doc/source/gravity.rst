@@ -13,8 +13,11 @@ module in dgcode by adding two lines in your main Python script (the
 
 This enables a standard strength (:math:`9.80665m/s^2`) gravity field, pointing
 along the direction :math:`(x,y,z) = (0,-1,0)`. This follows the convention that
-the y-axis points upwards. Note that for performance reasons, only neutrons will
-be affected by this field.
+the y-axis points upwards. The field affects all particles with mass, neutral
+ones like neutrons included (Geant4 only applies fields to neutral particles when
+gravity is enabled in the transportation, which the helper does). The step limit
+added by default (``steplim``, 10mm) is only applied to neutrons, and can be
+disabled with ``steplim=0``.
 
 To change the direction of the gravity field, specify the direction (should form
 a unit vector!) in the call. For instance, if in your geometry the x-axis should
