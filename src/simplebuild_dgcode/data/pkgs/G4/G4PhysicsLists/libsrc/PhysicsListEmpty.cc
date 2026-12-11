@@ -27,11 +27,15 @@ void PhysicsListEmpty::ConstructParticle()
   G4Gamma::GammaDefinition();
   G4ChargedGeantino::ChargedGeantinoDefinition();
   G4Geantino::GeantinoDefinition();
+  //Particles of physics registered with RegisterPhysics(..):
+  G4VModularPhysicsList::ConstructParticle();
 }
 
 void PhysicsListEmpty::ConstructProcess()
 {
-  AddTransportation();
+  //Only transportation, and the processes of physics registered with
+  //RegisterPhysics(..) (e.g. step limiters):
+  G4VModularPhysicsList::ConstructProcess();
 }
 
 

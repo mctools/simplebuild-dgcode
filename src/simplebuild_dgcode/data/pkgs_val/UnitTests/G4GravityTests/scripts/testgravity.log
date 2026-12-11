@@ -8,6 +8,7 @@ GriffDataReader opened file gravitytest.griff
 GriffDataReader opened file gravitytest.griff
     neutron at z = 10000.000mm: x = 0.000mm, y = -2.828mm
     Expected: x = 0.000mm, y = -2.828mm -> OK
+    Longest step at most 10mm -> OK
 
 ==> Gravity without step limit
 GriffDataReader opened file gravitytest.griff
@@ -33,3 +34,4 @@ GriffDataReader opened file gravitytest.griff
 GriffDataReader opened file gravitytest.griff
     neutron at z = 10000.000mm: x = 0.000mm, y = -2.828mm
     Expected: x = 0.000mm, y = -2.828mm -> OK
+    Longest step at most 10mm -> OK
