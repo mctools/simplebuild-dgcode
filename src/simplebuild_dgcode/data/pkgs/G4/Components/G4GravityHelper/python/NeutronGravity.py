@@ -14,5 +14,6 @@ def enableNeutronGravity(launcher, x_dir=0., y_dir=-1., z_dir=0.,g=9.80665,
     if steplim:
         slhelper = slh.G4StepLimitHelper()
         slhelper.addWorldLimit(2112,  steplim) #neutron
+        launcher.preinit_hook(slhelper.registerStepLimiters)
         launcher.postinit_hook(slhelper.setWorldLimit)
 

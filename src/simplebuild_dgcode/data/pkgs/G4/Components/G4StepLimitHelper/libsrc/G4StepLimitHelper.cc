@@ -11,6 +11,37 @@
 #include "G4Region.hh"
 #include "G4ProcessVector.hh"
 #include "G4ProcessManager.hh"
+#include "G4VPhysicsConstructor.hh"
+#include "G4VModularPhysicsList.hh"
+#include "G4RunManagerKernel.hh"
+#include <set>
+
+namespace {
+  //Physics constructor adding a G4StepLimiter process to the given particles
+  //when the physics list constructs the processes:
+  class StepLimiterPhysics : public G4VPhysicsConstructor {
+  public:
+    StepLimiterPhysics(const std::set<G4int>& pgdCodes)
+      : G4VPhysicsConstructor("G4StepLimitHelper"), m_pgdCodes(pgdCodes) {}
+    void ConstructParticle() override {}
+    void ConstructProcess() override
+    {
+      G4StepLimiter *limiter = new G4StepLimiter();
+      for (G4int pgdCode : m_pgdCodes) {
+        const G4ParticleDefinition * particle = G4ParticleTable::GetParticleTable()->FindParticle(pgdCode);
+        if (!particle)
+          G4Exception("G4StepLimitHelper::registerStepLimiters","",FatalException,"invalid pdg code");
+        else if (!particle->GetProcessManager())
+          G4Exception("G4StepLimitHelper::registerStepLimiters","",FatalException,"undefined particle manager");
+        else
+          particle->GetProcessManager()->AddDiscreteProcess(limiter);
+      }
+    }
+  private:
+    std::set<G4int> m_pgdCodes;
+  };
+}
+
 G4StepLimitHelper::G4StepLimitHelper()  {
 }
 
@@ -34,6 +65,21 @@ void G4StepLimitHelper::setWorldLimit()  {
 void G4StepLimitHelper::addWorldLimit(G4int pgdCode, G4double uStepMax )  {
   m_world_pgdCode.push_back(pgdCode);
   m_world_uStepMax.push_back(uStepMax);
+}
+
+void G4StepLimitHelper::registerStepLimiters()  {
+  std::set<G4int> pgdCodes(m_pgdCode.begin(),m_pgdCode.end());
+  pgdCodes.insert(m_world_pgdCode.begin(),m_world_pgdCode.end());
+  if (pgdCodes.empty())
+    return;
+  G4RunManagerKernel * kernel = G4RunManagerKernel::GetRunManagerKernel();
+  G4VModularPhysicsList * physicsList = kernel ? dynamic_cast<G4VModularPhysicsList*>(kernel->GetPhysicsList()) : nullptr;
+  if (!physicsList) {
+    printf( "G4StepLimitHelper::registerStepLimiters No modular physics list, the G4StepLimiter processes will be added after the initialisation.\n" );
+    return;
+  }
+  printf( "G4StepLimitHelper::registerStepLimiters Registering G4StepLimiter processes with the physics list.\n" );
+  physicsList->RegisterPhysics(new StepLimiterPhysics(pgdCodes));
 }
 
 
@@ -63,6 +109,18 @@ void G4StepLimitHelper::set(volume *v, G4int pgdCode, G4double uStepMax)
         }
       }
       if(!model_exist)   {
+        //Geant4 crashes when adding a process after another process of the
+        //particle was deactivated (G4ProcessManager::CreateGPILvectors does not
+        //skip the null entries of deactivated processes):
+        for (decltype(size_pl) i=0;i<pl->size();++i) {
+          if (!pmanager->GetProcessActivation(i)) {
+            G4String msg = "can not add a G4StepLimiter process for particle \"" + particle->GetParticleName()
+              + "\" after the process \"" + (*pl)[i]->GetProcessName() + "\" has been deactivated (e.g. by"
+              " G4NCrystal). Call registerStepLimiters() in a pre-init hook to create it along with the"
+              " other processes.";
+            G4Exception("G4StepLimitHelper::set","",FatalException,msg);
+          }
+        }
         G4StepLimiter *limiter = new G4StepLimiter();
         pmanager->AddDiscreteProcess(limiter);
       }

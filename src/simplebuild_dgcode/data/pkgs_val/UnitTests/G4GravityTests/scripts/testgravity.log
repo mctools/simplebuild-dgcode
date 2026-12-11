@@ -28,3 +28,8 @@ GriffDataReader opened file gravitytest.griff
 GriffDataReader opened file gravitytest.griff
     geantino at z = 10000.000mm: x = 0.000mm, y = 0.000mm
     Expected: x = 0.000mm, y = 0.000mm -> OK
+
+==> Gravity with an NCrystal material (G4NCrystal replaces hadElastic)
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = 0.000mm, y = -2.828mm
+    Expected: x = 0.000mm, y = -2.828mm -> OK
