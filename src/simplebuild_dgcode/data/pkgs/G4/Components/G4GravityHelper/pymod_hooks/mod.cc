@@ -10,6 +10,7 @@
 #include "G4MagIntegratorStepper.hh"
 #include "G4ChordFinder.hh"
 #include "G4PropagatorInField.hh"
+#include "G4Transportation.hh"
 
 class NeutronGravity{
 public:
@@ -78,6 +79,10 @@ public:
 
     fieldManager->SetChordFinder(chordFinder);
 
+    //Geant4 only lets a field act on neutral particles (like neutrons) when
+    //gravity is enabled in the transportation. This is a static setting of
+    //G4Transportation, which also applies to G4CoupledTransportation:
+    G4Transportation::EnableGravity(true);
   }
 private:
   double m_x_dir, m_y_dir, m_z_dir, m_g;
