@@ -14,6 +14,11 @@ GriffDataReader opened file gravitytest.griff
     neutron at z = 10000.000mm: x = 0.000mm, y = -2.828mm
     Expected: x = 0.000mm, y = -2.828mm -> OK
 
+==> Gravity with g=19.6133m/s^2
+GriffDataReader opened file gravitytest.griff
+    neutron at z = 10000.000mm: x = 0.000mm, y = -5.655mm
+    Expected: x = 0.000mm, y = -5.655mm -> OK
+
 ==> Gravity along -x
 GriffDataReader opened file gravitytest.griff
     neutron at z = 10000.000mm: x = -2.828mm, y = 0.000mm

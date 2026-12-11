@@ -27,6 +27,12 @@ public:
     m_z_dir=z;
   }
 
+  void setStrength(double g)
+  {
+    //g in units of m/s^2
+    m_g=g;
+  }
+
   void set()
   {
     G4ThreeVector fieldDir (m_x_dir,m_y_dir,m_z_dir);
@@ -95,5 +101,6 @@ SBLDPY_MODULE( hooks )
   m.add_class<NeutronGravity>("NeutronGravity")
     .def_init<>()
     .def("setDir", &NeutronGravity::setDir, { "x", "y", "z" })
+    .def("setStrength", &NeutronGravity::setStrength, { "g" })
     .def("set", &NeutronGravity::set);
 }

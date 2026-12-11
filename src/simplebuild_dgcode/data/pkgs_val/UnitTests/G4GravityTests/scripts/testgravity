@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 
 #Tests of G4GravityHelper: a neutron flying 10m horizontally in vacuum falls by
-#g*t^2/2 (t is the time of flight, about 24ms for 9.5Aa), in the direction given
-#to enableNeutronGravity, with and without the default step limit. Particles
-#without mass (geantinos) are not affected.
+#g*t^2/2 (t is the time of flight, about 24ms for 9.5Aa), in the direction and
+#with the strength given to enableNeutronGravity, with and without the default
+#step limit. Particles without mass (geantinos) are not affected.
 
 import os
 import subprocess
@@ -40,5 +40,6 @@ g = 9.80665
 sim( 'No gravity' )
 sim( 'Gravity', 'dict()', expected_g = g )
 sim( 'Gravity without step limit', 'dict( steplim = 0 )', expected_g = g )
+sim( 'Gravity with g=19.6133m/s^2', 'dict( g = 19.6133 )', expected_g = 19.6133 )
 sim( 'Gravity along -x', 'dict( x_dir = -1.0, y_dir = 0.0 )', expected_g = g, expected_dir = ( -1.0, 0.0, 0.0 ) )
 sim( 'Gravity, geantino (no mass)', 'dict()', particle = 'geantino' )
