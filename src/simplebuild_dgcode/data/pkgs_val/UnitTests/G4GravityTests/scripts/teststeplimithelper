@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+
+#Tests of G4StepLimitHelper: a limit in a given logical volume, only one
+#G4StepLimiter process per particle when several helpers are installed, and the
+#usage errors (limits added after install(), install() called twice or after
+#the initialisation, the replaced setLimit/setWorldLimit, and PL_Empty+TS).
+
+import subprocess
+import sys
+
+setup = '''
+import G4Launcher
+import G4StdGeometries.GeoEmptyWorld as Geo
+import G4StdGenerators.SimpleGen as Gen
+import G4StepLimitHelper.helper as slh
+geo = Geo.create()
+geo.material = "Vacuum"
+gen = Gen.create()
+gen.particleName = "neutron"
+gen.neutron_wavelength_aangstrom = 9.5
+gen.fixed_xdir, gen.fixed_ydir, gen.fixed_zdir = 0.0, 0.0, 1.0
+launcher = G4Launcher( geo, gen )
+launcher.setPhysicsList( PHYSLIST )
+launcher.setOutput( *OUTPUT )
+helper = slh.G4StepLimitHelper()
+helper.addWorldLimit( 2112, 10.0 )
+'''
+
+def run( code, physlist = 'PL_Empty', output = ( 'none', ) ):
+    code = f'PHYSLIST = {physlist!r}\nOUTPUT = {output!r}\n' + setup + code
+    return subprocess.run( [ sys.executable, '-c', code, '-n1' ], capture_output = True, text = True, check = False )
+
+print( '==> Usage errors' )
+errors = [ ( 'addWorldLimit after install()', 'helper.install()\nhelper.addWorldLimit( 2112, 5.0 )',
+             'limits can not be added after install()' ),
+           ( 'addLimit after install()', 'helper.install()\nhelper.addLimit( 2112, "World", 5.0 )',
+             'limits can not be added after install()' ),
+           ( 'install() twice', 'helper.install()\nhelper.install()',
+             'install() was already called' ),
+           ( 'install() after the initialisation', 'launcher.postinit_hook( helper.install )\nlauncher.go()',
+             'must be called before the initialisation' ),
+           ( 'install() in a pre-init hook', 'launcher.preinit_hook( helper.install )\nlauncher.go()',
+             'must be called before the initialisation' ),
+           ( 'setWorldLimit()', 'launcher.postinit_hook( helper.setWorldLimit )\nlauncher.go()',
+             'setWorldLimit() was replaced by install()' ),
+           ( 'setLimit()', 'helper.setLimit()', 'setLimit() was replaced by install()' ),
+           ( 'PL_Empty+TS', 'helper.install()\nlauncher.go()',
+             "Can't use +TS/+OPTICAL with the PL_Empty physics list", 'PL_Empty+TS' ) ]
+for title, code, expected, *physlist in errors:
+    r = run( code, *physlist )
+    ok = r.returncode != 0 and expected in ( r.stdout + r.stderr )
+    print( f'    {title}: error "{expected}" -> {"OK" if ok else "FAILED"}' )
+    assert ok, r.stdout + r.stderr
+
+print()
+print( '==> A 5mm limit in the logical volume World (10m along z)' )
+r = run( '''helper.addLimit( 2112, "World", 5.0 )
+helper.install()
+launcher.go()
+import GriffDataRead
+dr = GriffDataRead.GriffDataReader( "steplimit.griff" )
+dr.goToFirstEvent()
+trk = next( iter( dr.primaryTracks ) )
+longest = max( step.stepLength() for seg in trk.segments for step in seg.steps )
+print( "LONGEST %.3f" % longest )
+''', output = ( 'steplimit', 'FULL' ) )
+assert r.returncode == 0, r.stdout + r.stderr
+longest = float( r.stdout.split( 'LONGEST' )[1].split()[0] )
+ok = longest <= 5.0 * ( 1.0 + 1e-9 )
+print( f'    Longest neutron step at most 5mm -> {"OK" if ok else "FAILED"}' )
+assert ok
+
+print()
+print( '==> Two helpers (the second via enableNeutronGravity): one G4StepLimiter process for neutrons' )
+r = run( '''helper.install()
+import G4GravityHelper.NeutronGravity as ng
+ng.enableNeutronGravity( launcher )
+launcher.cmd_postinit( "/particle/select neutron" )
+launcher.cmd_postinit( "/particle/process/dump" )
+launcher.go()
+''' )
+assert r.returncode == 0, r.stdout + r.stderr
+n = sum( 1 for line in r.stdout.splitlines() if 'process[StepLimiter' in line )
+print( f'    G4StepLimiter processes for neutrons: {n} -> {"OK" if n == 1 else "FAILED"}' )
+assert n == 1
