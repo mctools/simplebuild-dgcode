@@ -16,6 +16,15 @@ public:
   void addWorldLimit(G4int pgdCode,
       G4double uStepMax );
 
+  //Registers the G4StepLimiter processes for the particles of all limits added
+  //so far with the (modular) physics list, so that they are created along with
+  //the other processes. Call it in a pre-init hook, before the post-init hook
+  //calling setLimit()/setWorldLimit(). Otherwise, those add the processes after
+  //the initialisation, which Geant4 does not support once a process of the
+  //particle has been deactivated (as G4NCrystal does with the hadronic elastic
+  //process of neutrons).
+  void registerStepLimiters();
+
 protected:
   template <typename volume>
   void set(volume *v, G4int pgdCode, G4double uStepMax);

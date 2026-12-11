@@ -3,13 +3,14 @@
 #Tests of G4GravityHelper: a neutron flying 10m horizontally in vacuum falls by
 #g*t^2/2 (t is the time of flight, about 24ms for 9.5Aa), in the direction and
 #with the strength given to enableNeutronGravity, with and without the default
-#step limit. Particles without mass (geantinos) are not affected.
+#step limit. Particles without mass (geantinos) are not affected. The step limit
+#also works when G4NCrystal has replaced the hadronic elastic process of neutrons.
 
 import os
 import subprocess
 import GriffDataRead
 
-def sim( title, kwargs = None, particle = None, expected_g = 0.0, expected_dir = ( 0.0, -1.0, 0.0 ) ):
+def sim( title, kwargs = None, particle = None, expected_g = 0.0, expected_dir = ( 0.0, -1.0, 0.0 ), ncrystal = False ):
     print()
     print( f'==> {title}' )
     env = dict( os.environ )
@@ -17,6 +18,8 @@ def sim( title, kwargs = None, particle = None, expected_g = 0.0, expected_dir =
         env['GRAVITYTEST_KWARGS'] = kwargs
     if particle is not None:
         env['GRAVITYTEST_PARTICLE'] = particle
+    if ncrystal:
+        env['GRAVITYTEST_NCRYSTAL'] = '1'
     r = subprocess.run( [ 'sb_g4gravitytests_gravitysim', '-n1' ], capture_output = True, text = True,
                         check = False, env = env )
     assert r.returncode == 0, 'simulation failed:\n' + r.stdout + r.stderr
@@ -43,3 +46,4 @@ sim( 'Gravity without step limit', 'dict( steplim = 0 )', expected_g = g )
 sim( 'Gravity with g=19.6133m/s^2', 'dict( g = 19.6133 )', expected_g = 19.6133 )
 sim( 'Gravity along -x', 'dict( x_dir = -1.0, y_dir = 0.0 )', expected_g = g, expected_dir = ( -1.0, 0.0, 0.0 ) )
 sim( 'Gravity, geantino (no mass)', 'dict()', particle = 'geantino' )
+sim( 'Gravity with an NCrystal material (G4NCrystal replaces hadElastic)', 'dict()', expected_g = g, ncrystal = True )

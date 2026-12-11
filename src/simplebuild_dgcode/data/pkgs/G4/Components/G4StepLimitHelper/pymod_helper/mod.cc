@@ -21,6 +21,7 @@ SBLDPY_MODULE( helper )
     .def("addLimit", []( G4StepLimitHelper& h, std::int64_t pdgCode, const std::string& volName, double uStepMax )
          { h.addLimit( toG4Int( pdgCode ), volName.c_str(), uStepMax ); }, { "pdgCode", "volName", "uStepMax" } )
     .def("setWorldLimit", &G4StepLimitHelper::setWorldLimit)
+    .def("registerStepLimiters", &G4StepLimitHelper::registerStepLimiters)
     .def("addWorldLimit", []( G4StepLimitHelper& h, std::int64_t pdgCode, double uStepMax )
          { h.addWorldLimit( toG4Int( pdgCode ), uStepMax ); }, { "pdgCode", "uStepMax" } );
 }
