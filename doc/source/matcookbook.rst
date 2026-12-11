@@ -213,7 +213,7 @@ water files are included with NCrystal itself:
 
 If needed, files for water at other temperatures than 293.6K can be found in
 `the ncrystal-extra repository
-<https://github.com/mctools/ncrystal-extra/tree/master/data/validated>`__.
+<https://github.com/mctools/ncrystal-extra/tree/HEAD/data/validated>`__.
 
 .. _sbmatb4c:
 
