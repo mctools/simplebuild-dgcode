@@ -85,9 +85,7 @@ public:
 
     fieldManager->SetChordFinder(chordFinder);
 
-    //Geant4 only lets a field act on neutral particles (like neutrons) when
-    //gravity is enabled in the transportation. This is a static setting of
-    //G4Transportation, which also applies to G4CoupledTransportation:
+    //Let the field act on neutral particles (also for G4CoupledTransportation):
     G4Transportation::EnableGravity(true);
   }
 private:

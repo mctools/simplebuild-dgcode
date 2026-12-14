@@ -1,14 +1,13 @@
 #include "G4StepLimitHelper/G4StepLimitHelper.hh"
 #include "G4LogicalVolume.hh"
+#include "G4LogicalVolumeStore.hh"
 #include "G4UserLimits.hh"
 #include "G4ParticleDefinition.hh"
 #include "G4ParticleTable.hh"
 #include "G4StepLimiter.hh"
-#include "G4LogicalVolumeStore.hh"
-#include "G4LogicalVolume.hh"
 #include "G4RegionStore.hh"
-
 #include "G4Region.hh"
+#include "G4Track.hh"
 #include "G4ProcessVector.hh"
 #include "G4ProcessManager.hh"
 #include "G4VPhysicsConstructor.hh"
@@ -16,7 +15,10 @@
 #include "G4RunManagerKernel.hh"
 #include "G4StateManager.hh"
 #include "G4Launcher/Launcher.hh"
+#include <algorithm>
+#include <cfloat>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 
@@ -55,6 +57,88 @@ namespace {
     std::set<G4int> m_pgdCodes;
   };
 
+  //The G4UserLimits of a logical volume or a region, with maximum step lengths
+  //for given particles. For other particles, and for the other quantities of
+  //G4UserLimits, it uses the G4UserLimits which were there before (e.g. set by
+  //the geometry). For a logical volume without such limits, it uses those of
+  //the region of the volume (as Geant4 does for volumes without G4UserLimits),
+  //so world limits still apply in volumes with limits for other particles.
+  class ParticleStepLimits : public G4UserLimits {
+  public:
+    ParticleStepLimits(G4UserLimits* previous, G4LogicalVolume* volume)
+      : G4UserLimits("G4StepLimitHelper"), m_previous(previous), m_volume(volume) {}
+    void setMaxStep(G4int pgdCode, G4double uStepMax)
+    {
+      //With several limits for the same particle, the smallest one applies:
+      auto it = m_maxStep.find(pgdCode);
+      m_maxStep[pgdCode] = ( it == m_maxStep.end() ? uStepMax : std::min(it->second,uStepMax) );
+    }
+    G4double GetMaxAllowedStep(const G4Track& trk) override
+    {
+      auto it = m_maxStep.find(trk.GetDefinition()->GetPDGEncoding());
+      if (it != m_maxStep.end())
+        return it->second;
+      G4UserLimits * fallback = this->fallback();
+      return fallback ? fallback->GetMaxAllowedStep(trk) : DBL_MAX;
+    }
+    G4double GetUserMaxTrackLength(const G4Track& trk) override
+    {
+      G4UserLimits * fallback = this->fallback();
+      return fallback ? fallback->GetUserMaxTrackLength(trk) : G4UserLimits::GetUserMaxTrackLength(trk);
+    }
+    G4double GetUserMaxTime(const G4Track& trk) override
+    {
+      G4UserLimits * fallback = this->fallback();
+      return fallback ? fallback->GetUserMaxTime(trk) : G4UserLimits::GetUserMaxTime(trk);
+    }
+    G4double GetUserMinEkine(const G4Track& trk) override
+    {
+      G4UserLimits * fallback = this->fallback();
+      return fallback ? fallback->GetUserMinEkine(trk) : G4UserLimits::GetUserMinEkine(trk);
+    }
+    G4double GetUserMinRange(const G4Track& trk) override
+    {
+      G4UserLimits * fallback = this->fallback();
+      return fallback ? fallback->GetUserMinRange(trk) : G4UserLimits::GetUserMinRange(trk);
+    }
+  private:
+    G4UserLimits * fallback() const
+    {
+      if (m_previous || !m_volume || !m_volume->GetRegion())
+        return m_previous;
+      return m_volume->GetRegion()->GetUserLimits();
+    }
+    std::map<G4int,G4double> m_maxStep;
+    G4UserLimits * m_previous;
+    G4LogicalVolume * m_volume;//null for the limits of a region
+  };
+
+  //The ParticleStepLimits of a region or logical volume, created if needed
+  //(G4UserLimits are not owned by regions and volumes, and are never deleted):
+  ParticleStepLimits * particleStepLimits(G4Region* region)
+  {
+    G4UserLimits * current = region->GetUserLimits();
+    if (auto psl = dynamic_cast<ParticleStepLimits*>(current))
+      return psl;
+    auto psl = new ParticleStepLimits(current,nullptr);
+    region->SetUserLimits(psl);
+    return psl;
+  }
+
+  ParticleStepLimits * particleStepLimits(G4LogicalVolume* volume)
+  {
+    //G4LogicalVolume::GetUserLimits() returns those of the region when the
+    //volume has none of its own:
+    G4UserLimits * current = volume->GetUserLimits();
+    if (volume->GetRegion() && current == volume->GetRegion()->GetUserLimits())
+      current = nullptr;
+    if (auto psl = dynamic_cast<ParticleStepLimits*>(current))
+      return psl;
+    auto psl = new ParticleStepLimits(current,volume);
+    volume->SetUserLimits(psl);
+    return psl;
+  }
+
   class Hook : public G4Interfaces::HookFct {
   public:
     Hook(std::function<void()> f) : m_f(std::move(f)) {}
@@ -70,25 +154,22 @@ G4StepLimitHelper::G4StepLimitHelper()  {
 G4StepLimitHelper::~G4StepLimitHelper()  {
 }
 
-void G4StepLimitHelper::setWorldLimit()  {
-
-  G4Region* deafultRegion = G4RegionStore::GetInstance()->GetRegion("DefaultRegionForTheWorld");
-  if(!deafultRegion)
-    G4Exception("G4StepLimitHelper::setWorldLimit:","",FatalException,"the world volume is not in its default name DefaultRegionForTheWorld.");
-
-  printf( "G4StepLimitHelper::setWorldLimit Setting step limits for the world. If the volume limits conflict with the world limits, the volume limits win. \n") ;
-  for(unsigned idx=0;idx<m_world_pgdCode.size();idx++)  {
-    G4int pgdCode=m_world_pgdCode.at(idx);
-    G4double uStepMax = m_world_uStepMax.at(idx);
-    set(deafultRegion,pgdCode,uStepMax);
-  }
-}
-
 void G4StepLimitHelper::addWorldLimit(G4int pgdCode, G4double uStepMax )  {
   if (m_installed)
     G4Exception("G4StepLimitHelper::addWorldLimit","",FatalException,"limits can not be added after install()");
   m_world_pgdCode.push_back(pgdCode);
   m_world_uStepMax.push_back(uStepMax);
+}
+
+void G4StepLimitHelper::addLimit(G4int pgdCode,
+    const char* volName,
+    G4double uStepMax )
+{
+  if (m_installed)
+    G4Exception("G4StepLimitHelper::addLimit","",FatalException,"limits can not be added after install()");
+  m_pgdCode.push_back(pgdCode);
+  m_volName.push_back(G4String(volName));
+  m_uStepMax.push_back(uStepMax);
 }
 
 void G4StepLimitHelper::install()  {
@@ -115,94 +196,60 @@ void G4StepLimitHelper::registerStepLimiters()  {
   G4RunManagerKernel * kernel = G4RunManagerKernel::GetRunManagerKernel();
   G4VModularPhysicsList * physicsList = kernel ? dynamic_cast<G4VModularPhysicsList*>(kernel->GetPhysicsList()) : nullptr;
   if (!physicsList) {
-    printf( "G4StepLimitHelper: The physics list is not modular, so the G4StepLimiter processes will be added after the initialisation.\n" );
     return;
   }
-  printf( "G4StepLimitHelper: Adding G4StepLimiter processes to the physics list.\n" );
   physicsList->RegisterPhysics(new StepLimiterPhysics(pgdCodes));
   m_registered = true;
 }
 
 void G4StepLimitHelper::setLimits()  {
-  if (!m_pgdCode.empty())
-    setLimit();
-  if (!m_world_pgdCode.empty())
-    setWorldLimit();
+  //World limits are set in all regions (not only in the default region of the
+  //world), since volumes in other regions use the limits of those:
+  for (std::size_t idx=0;idx<m_world_pgdCode.size();++idx) {
+    printf( "G4StepLimitHelper: Step limit %g mm for particles with PDG code %i in the world\n",
+            m_world_uStepMax.at(idx), m_world_pgdCode.at(idx) );
+    ensureStepLimiter(m_world_pgdCode.at(idx));
+    for (G4Region* region : *G4RegionStore::GetInstance())
+      particleStepLimits(region)->setMaxStep(m_world_pgdCode.at(idx),m_world_uStepMax.at(idx));
+  }
+  for (std::size_t idx=0;idx<m_pgdCode.size();++idx) {
+    G4LogicalVolume *vol = G4LogicalVolumeStore::GetInstance()->GetVolume(m_volName.at(idx),false);
+    if (!vol)
+      G4Exception("G4StepLimitHelper::setLimits","",FatalException,
+                  ("no logical volume named \"" + m_volName.at(idx) + "\"").c_str());
+    printf( "G4StepLimitHelper: Step limit %g mm for particles with PDG code %i in logical volume \"%s\"\n",
+            m_uStepMax.at(idx), m_pgdCode.at(idx), m_volName.at(idx).c_str() );
+    ensureStepLimiter(m_pgdCode.at(idx));
+    particleStepLimits(vol)->setMaxStep(m_pgdCode.at(idx),m_uStepMax.at(idx));
+  }
 }
 
-
-template <typename volume>
-void G4StepLimitHelper::set(volume *v, G4int pgdCode, G4double uStepMax)
+void G4StepLimitHelper::ensureStepLimiter(G4int pgdCode)
 {
-  const G4ParticleDefinition * particle=  G4ParticleTable::GetParticleTable()->FindParticle(pgdCode);
-  printf( "G4StepLimitHelper::set Setting limit for particle PDG code %i", pgdCode );
-  if(particle) {
-    printf(", particle name \"%s\", step limit %.02emm, volume name \"%s\"\n", particle->GetParticleName().c_str(), uStepMax,  v->GetName().c_str());
-    G4ProcessManager* pmanager = particle->GetProcessManager();
-    if (pmanager)  {
-
-      G4UserLimits *limt=new G4UserLimits(uStepMax);
-      v->SetUserLimits(limt);
-      if(!hasStepLimiter(pmanager))   {
-        if (m_registered)
-          G4Exception("G4StepLimitHelper::set","",FatalException,"the physics list did not construct the"
-                      " G4StepLimiter processes added to it");
-        //Not a modular physics list, so the process must be added after the
-        //initialisation. Geant4 crashes when adding a process after another
-        //process of the particle was deactivated (G4ProcessManager::CreateGPILvectors
-        //does not skip the null entries of deactivated processes):
-        const G4ProcessVector* pl = pmanager->GetProcessList();
-        for (std::size_t i=0;i<pl->size();++i) {
-          if (!pmanager->GetProcessActivation(i)) {
-            G4String msg = "can not add a G4StepLimiter process for particle \"" + particle->GetParticleName()
-              + "\" after the initialisation, since the process \"" + (*pl)[i]->GetProcessName() + "\" has"
-              " been deactivated (e.g. by G4NCrystal). Use a modular physics list, so that the G4StepLimiter"
-              " processes can be constructed along with the other processes.";
-            G4Exception("G4StepLimitHelper::set","",FatalException,msg);
-          }
-        }
-        G4StepLimiter *limiter = new G4StepLimiter();
-        pmanager->AddDiscreteProcess(limiter);
-      }
+  const G4ParticleDefinition * particle = G4ParticleTable::GetParticleTable()->FindParticle(pgdCode);
+  if (!particle)
+    G4Exception("G4StepLimitHelper::setLimits","",FatalException,"invalid pdg code");
+  G4ProcessManager* pmanager = particle->GetProcessManager();
+  if (!pmanager)
+    G4Exception("G4StepLimitHelper::setLimits","",FatalException,"undefined particle manager");
+  if (hasStepLimiter(pmanager))
+    return;
+  if (m_registered)
+    G4Exception("G4StepLimitHelper::setLimits","",FatalException,"the physics list did not construct the"
+                " G4StepLimiter processes added to it");
+  //Not a modular physics list, so the process must be added after the
+  //initialisation. Geant4 crashes when adding a process after another process
+  //of the particle was deactivated (G4ProcessManager::CreateGPILvectors does
+  //not skip the null entries of deactivated processes):
+  const G4ProcessVector* pl = pmanager->GetProcessList();
+  for (std::size_t i=0;i<pl->size();++i) {
+    if (!pmanager->GetProcessActivation(i)) {
+      G4String msg = "can not add a G4StepLimiter process for particle \"" + particle->GetParticleName()
+        + "\" after the initialisation, since the process \"" + (*pl)[i]->GetProcessName() + "\" has"
+        " been deactivated (e.g. by G4NCrystal). Use a modular physics list, so that the G4StepLimiter"
+        " processes can be constructed along with the other processes.";
+      G4Exception("G4StepLimitHelper::setLimits","",FatalException,msg);
     }
-    else
-      G4Exception("setLimit by user:","",FatalException,"undefined particle manager");
-
   }
-  else
-    G4Exception("setLimit by user:","",FatalException,"invalid pdg code");
+  pmanager->AddDiscreteProcess(new G4StepLimiter());
 }
-
-
-void G4StepLimitHelper::setLimit()  {
-
-  for(unsigned idx=0;idx<m_pgdCode.size();idx++)  {
-
-    G4String volName_str = m_volName.at(idx);
-    G4int pgdCode=m_pgdCode.at(idx);
-    G4double uStepMax = m_uStepMax.at(idx);
-
-    G4LogicalVolumeStore* volStore = G4LogicalVolumeStore::GetInstance();
-    G4LogicalVolume *vol = volStore->GetVolume(volName_str);
-    if(!vol)
-      G4Exception("setLimit by user:","",FatalException,"invalid logical volume name");
-
-    set(vol,pgdCode,uStepMax);
-  }
-}
-
-
-void G4StepLimitHelper::addLimit(G4int pgdCode,
-    const char* volName,
-    G4double uStepMax )
-{
-  if (m_installed)
-    G4Exception("G4StepLimitHelper::addLimit","",FatalException,"limits can not be added after install()");
-  m_pgdCode.push_back(pgdCode);
-  m_volName.push_back(G4String(volName));
-  m_uStepMax.push_back(uStepMax);
-}
-
-
-
-

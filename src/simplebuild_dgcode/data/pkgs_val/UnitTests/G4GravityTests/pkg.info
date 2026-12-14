@@ -1,4 +1,4 @@
-package(USEPKG G4GravityHelper G4Launcher G4StdGeometries G4StdGenerators GriffDataRead)
+package(USEPKG G4GravityHelper G4Launcher G4StdGeometries G4StdGenerators GriffDataRead USEEXT Geant4)
 
 ##########################################################
 
