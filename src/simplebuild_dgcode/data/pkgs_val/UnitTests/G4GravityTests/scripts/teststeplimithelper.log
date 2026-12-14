@@ -4,12 +4,24 @@
     install() twice: error "install() was already called" -> OK
     install() after the initialisation: error "must be called before the initialisation" -> OK
     install() in a pre-init hook: error "must be called before the initialisation" -> OK
-    setWorldLimit(): error "setWorldLimit() was replaced by install()" -> OK
-    setLimit(): error "setLimit() was replaced by install()" -> OK
+    setWorldLimit as a post-init hook: error "setWorldLimit() no longer exists" -> OK
+    setLimit as a post-init hook: error "setLimit() no longer exists" -> OK
     PL_Empty+TS: error "Can't use +TS/+OPTICAL with the PL_Empty physics list" -> OK
 
-==> A 5mm limit in the logical volume World (10m along z)
-    Longest neutron step at most 5mm -> OK
+==> Limits for given particles (10m along z in the logical volume World)
+    World limit 10mm for neutrons: neutron -> longest step 10mm -> OK
+    World limit 10mm for neutrons: proton -> no limit -> OK
+    In World: 2mm for neutrons, 7mm for protons: neutron -> longest step 2mm -> OK
+    In World: 2mm for neutrons, 7mm for protons: proton -> longest step 7mm -> OK
+    In World: 7mm for protons (world limit for neutrons): neutron -> longest step 10mm -> OK
+    In World: 5mm and 3mm for neutrons: neutron -> longest step 3mm -> OK
+
+==> A world limit in a volume of another region
+    Target in its own region, world limit 10mm for neutrons: neutron -> longest step in Target 10mm -> OK
+
+==> G4UserLimits set by the geometry (4mm in Target) are kept for other particles
+    In Target: geometry 4mm, 2mm for neutrons: neutron -> longest step in Target 2mm -> OK
+    In Target: geometry 4mm, 2mm for neutrons: proton -> longest step in Target 4mm -> OK
 
 ==> Two helpers (the second via enableNeutronGravity): one G4StepLimiter process for neutrons
     G4StepLimiter processes for neutrons: 1 -> OK

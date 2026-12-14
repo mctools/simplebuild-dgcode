@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 
-#Tests of G4StepLimitHelper: a limit in a given logical volume, only one
-#G4StepLimiter process per particle when several helpers are installed, and the
-#usage errors (limits added after install(), install() called twice or after
-#the initialisation, the replaced setLimit/setWorldLimit, and PL_Empty+TS).
+#Tests of G4StepLimitHelper: each limit only applies to its particle, world
+#limits apply in all regions, limits set by the geometry are kept for other
+#particles, several helpers give one G4StepLimiter per particle, and the usage
+#errors (limits added after install(), install() called twice or after the
+#initialisation, setLimit/setWorldLimit, and PL_Empty+TS).
 
 import subprocess
 import sys
@@ -16,8 +17,8 @@ import G4StepLimitHelper.helper as slh
 geo = Geo.create()
 geo.material = "Vacuum"
 gen = Gen.create()
-gen.particleName = "neutron"
-gen.neutron_wavelength_aangstrom = 9.5
+gen.particleName = PARTICLE
+gen.fixed_energy_eV = 1.0e-3
 gen.fixed_xdir, gen.fixed_ydir, gen.fixed_zdir = 0.0, 0.0, 1.0
 launcher = G4Launcher( geo, gen )
 launcher.setPhysicsList( PHYSLIST )
@@ -26,8 +27,8 @@ helper = slh.G4StepLimitHelper()
 helper.addWorldLimit( 2112, 10.0 )
 '''
 
-def run( code, physlist = 'PL_Empty', output = ( 'none', ) ):
-    code = f'PHYSLIST = {physlist!r}\nOUTPUT = {output!r}\n' + setup + code
+def run( code, physlist = 'PL_Empty', output = ( 'none', ), particle = 'neutron' ):
+    code = f'PHYSLIST = {physlist!r}\nOUTPUT = {output!r}\nPARTICLE = {particle!r}\n' + setup + code
     return subprocess.run( [ sys.executable, '-c', code, '-n1' ], capture_output = True, text = True, check = False )
 
 print( '==> Usage errors' )
@@ -41,34 +42,117 @@ errors = [ ( 'addWorldLimit after install()', 'helper.install()\nhelper.addWorld
              'must be called before the initialisation' ),
            ( 'install() in a pre-init hook', 'launcher.preinit_hook( helper.install )\nlauncher.go()',
              'must be called before the initialisation' ),
-           ( 'setWorldLimit()', 'launcher.postinit_hook( helper.setWorldLimit )\nlauncher.go()',
-             'setWorldLimit() was replaced by install()' ),
-           ( 'setLimit()', 'helper.setLimit()', 'setLimit() was replaced by install()' ),
+           ( 'setWorldLimit as a post-init hook', 'launcher.postinit_hook( helper.setWorldLimit )\nlauncher.go()',
+             'setWorldLimit() no longer exists' ),
+           ( 'setLimit as a post-init hook', 'launcher.postinit_hook( helper.setLimit )\nlauncher.go()',
+             'setLimit() no longer exists' ),
            ( 'PL_Empty+TS', 'helper.install()\nlauncher.go()',
              "Can't use +TS/+OPTICAL with the PL_Empty physics list", 'PL_Empty+TS' ) ]
 for title, code, expected, *physlist in errors:
     r = run( code, *physlist )
     ok = r.returncode != 0 and expected in ( r.stdout + r.stderr )
+    if 'no longer exists' in expected:
+        #immediately, i.e. before the initialisation:
+        ok = ok and 'G4RunManager::Initialize()' not in r.stdout
     print( f'    {title}: error "{expected}" -> {"OK" if ok else "FAILED"}' )
     assert ok, r.stdout + r.stderr
 
 print()
-print( '==> A 5mm limit in the logical volume World (10m along z)' )
-r = run( '''helper.addLimit( 2112, "World", 5.0 )
+def longest_step( limits, particle ):
+    #the longest step of the particle flying 10m along z in the logical volume
+    #World (the helper of the setup also has a world limit of 10mm for neutrons)
+    r = run( limits + '''
 helper.install()
 launcher.go()
 import GriffDataRead
 dr = GriffDataRead.GriffDataReader( "steplimit.griff" )
 dr.goToFirstEvent()
 trk = next( iter( dr.primaryTracks ) )
-longest = max( step.stepLength() for seg in trk.segments for step in seg.steps )
-print( "LONGEST %.3f" % longest )
-''', output = ( 'steplimit', 'FULL' ) )
-assert r.returncode == 0, r.stdout + r.stderr
-longest = float( r.stdout.split( 'LONGEST' )[1].split()[0] )
-ok = longest <= 5.0 * ( 1.0 + 1e-9 )
-print( f'    Longest neutron step at most 5mm -> {"OK" if ok else "FAILED"}' )
-assert ok
+print( "LONGEST %.3f" % max( step.stepLength() for seg in trk.segments for step in seg.steps ) )
+''', output = ( 'steplimit', 'FULL' ), particle = particle )
+    assert r.returncode == 0, r.stdout + r.stderr
+    return float( r.stdout.split( 'LONGEST' )[1].split()[0] )
+
+def check_longest( title, limits, particle, expected ):
+    #Without interactions, the steps are as long as allowed, so the longest one
+    #must be the limit (expected=None: no limit, so much longer than 10mm):
+    longest = longest_step( limits, particle )
+    if expected is None:
+        ok, txt = longest > 100.0, 'no limit'
+    else:
+        ok, txt = abs( longest - expected ) < 1e-6, f'longest step {expected:g}mm'
+    print( f'    {title}: {particle} -> {txt} -> {"OK" if ok else "FAILED"}' )
+    assert ok
+
+print( '==> Limits for given particles (10m along z in the logical volume World)' )
+check_longest( 'World limit 10mm for neutrons', '', 'neutron', 10.0 )
+check_longest( 'World limit 10mm for neutrons', '', 'proton', None )
+both = 'helper.addLimit( 2112, "World", 2.0 )\nhelper.addLimit( 2212, "World", 7.0 )'
+check_longest( 'In World: 2mm for neutrons, 7mm for protons', both, 'neutron', 2.0 )
+check_longest( 'In World: 2mm for neutrons, 7mm for protons', both, 'proton', 7.0 )
+check_longest( 'In World: 7mm for protons (world limit for neutrons)', 'helper.addLimit( 2212, "World", 7.0 )',
+               'neutron', 10.0 )
+check_longest( 'In World: 5mm and 3mm for neutrons', 'helper.addLimit( 2112, "World", 5.0 )\n'
+               'helper.addLimit( 2112, "World", 3.0 )', 'neutron', 3.0 )
+
+print()
+def longest_in_target( code, particle ):
+    #the longest step of the particle in the 1m thick volume "Target" (in the
+    #default region, unless the code puts it into its own region), with a world
+    #limit of 10mm for neutrons:
+    r = subprocess.run( [ sys.executable, '-c', f'''
+import G4Launcher
+import G4StdGeometries.GeoSlab as Geo
+import G4StdGenerators.SimpleGen as Gen
+import G4StepLimitHelper.helper as slh
+import G4GravityTests.testregions as tr
+geo = Geo.create()
+geo.material = "Vacuum"
+geo.target_depth_cm = 100#a 1m thick volume "Target", along z from the origin
+gen = Gen.create()
+gen.particleName = "{particle}"
+gen.fixed_energy_eV = 1.0e-3
+gen.fixed_xdir, gen.fixed_ydir, gen.fixed_zdir = 0.0, 0.0, 1.0
+launcher = G4Launcher( geo, gen )
+launcher.setPhysicsList( "PL_Empty" )
+launcher.setOutput( "steplimit", "FULL" )
+helper = slh.G4StepLimitHelper()
+helper.addWorldLimit( 2112, 10.0 )
+{code}
+helper.install()
+launcher.go()
+import GriffDataRead
+dr = GriffDataRead.GriffDataReader( "steplimit.griff" )
+dr.goToFirstEvent()
+trk = next( iter( dr.primaryTracks ) )
+steps = [ step.stepLength() for seg in trk.segments if seg.volumeName() == "Target" for step in seg.steps ]
+print( "NSTEPS %i LONGEST %.3f" % ( len( steps ), max( steps ) ) )
+''', '-n1' ], capture_output = True, text = True, check = False )
+    assert r.returncode == 0, r.stdout + r.stderr
+    nsteps, longest = r.stdout.split( 'NSTEPS' )[1].split()[0], float( r.stdout.split( 'LONGEST' )[1].split()[0] )
+    assert int( nsteps ) > 1, r.stdout
+    return longest
+
+def check_target( title, code, particle, expected ):
+    longest = longest_in_target( code, particle )
+    ok = abs( longest - expected ) < 1e-6
+    print( f'    {title}: {particle} -> longest step in Target {expected:g}mm -> {"OK" if ok else "FAILED"}' )
+    assert ok
+
+print( '==> A world limit in a volume of another region' )
+#(the hooks run in the order they were added, so the region exists before the
+#helper sets the limits):
+check_target( 'Target in its own region, world limit 10mm for neutrons',
+              'launcher.postinit_hook( lambda : tr.createRegion( "Target" ) )', 'neutron', 10.0 )
+
+print()
+print( '==> G4UserLimits set by the geometry (4mm in Target) are kept for other particles' )
+#(set in a hook added before install(), so before the helper sets its limits;
+#protons get a G4StepLimiter process from their world limit of 7mm):
+geolimits = ( 'launcher.postinit_hook( lambda : tr.setUserLimits( "Target", 4.0 ) )\n'
+              'helper.addLimit( 2112, "Target", 2.0 )\nhelper.addWorldLimit( 2212, 7.0 )' )
+check_target( 'In Target: geometry 4mm, 2mm for neutrons', geolimits, 'neutron', 2.0 )
+check_target( 'In Target: geometry 4mm, 2mm for neutrons', geolimits, 'proton', 4.0 )
 
 print()
 print( '==> Two helpers (the second via enableNeutronGravity): one G4StepLimiter process for neutrons' )

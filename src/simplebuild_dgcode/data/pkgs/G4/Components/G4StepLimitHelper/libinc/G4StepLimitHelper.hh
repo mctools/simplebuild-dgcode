@@ -3,13 +3,9 @@
 #include "globals.hh"
 #include <vector>
 
-//Helper for setting maximum step lengths (G4UserLimits enforced by G4StepLimiter
-//processes) for given particles, in given logical volumes or in the whole
-//world. Add the limits, then call install() once, before the initialisation
-//(e.g. in the sim-script before launcher.go()). This adds the G4StepLimiter
-//processes to the physics list, so that they are constructed along with the
-//other processes, and sets the limits after the initialisation (via hooks of
-//the G4Launcher). Limits can not be added after install().
+//Maximum step lengths for given particles, in given logical volumes or in the
+//whole world (see the "Step limits" section of the gravity docs). Add the
+//limits, then call install() once, before the initialisation.
 
 class G4StepLimitHelper
 {
@@ -26,11 +22,7 @@ public:
 protected:
   void registerStepLimiters();//pre-init
   void setLimits();//post-init
-  void setLimit();
-  void setWorldLimit();
-  template <typename volume>
-  void set(volume *v, G4int pgdCode, G4double uStepMax);
-
+  void ensureStepLimiter(G4int pgdCode);
 
   std::vector<G4int> m_pgdCode;
   std::vector<G4String> m_volName;
